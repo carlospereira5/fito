@@ -1,6 +1,10 @@
 package loyverse
 
-import "time"
+import (
+	"time"
+
+	"github.com/shopspring/decimal"
+)
 
 // ItemStore representa la asociación de un item a una tienda específica de Loyverse.
 // Usada para obtener el StoreID cuando no hay registro de inventario (track_stock recién habilitado).
@@ -10,26 +14,26 @@ type ItemStore struct {
 
 // Item representa un producto en Loyverse.
 type Item struct {
-	ID          string      `json:"id"`
-	ItemName    string      `json:"item_name"`
-	CategoryID  string      `json:"category_id"`
-	TrackStock  bool        `json:"track_stock"`
-	Cost        float64     `json:"cost"`
-	Variants    []Variant   `json:"variants"`
-	Stores      []ItemStore `json:"stores"`
+	ID         string          `json:"id"`
+	ItemName   string          `json:"item_name"`
+	CategoryID string          `json:"category_id"`
+	TrackStock bool            `json:"track_stock"`
+	Cost       decimal.Decimal `json:"cost"`
+	Variants   []Variant       `json:"variants"`
+	Stores     []ItemStore     `json:"stores"`
 }
 
 // Variant representa una variante de un producto.
 type Variant struct {
-	VariantID    string  `json:"variant_id"`
-	ItemID       string  `json:"item_id"`
-	SKU          string  `json:"sku"`
-	Barcode      string  `json:"barcode"`
-	Cost         float64 `json:"cost"`
-	PurchaseCost float64 `json:"purchase_cost"`
+	VariantID    string          `json:"variant_id"`
+	ItemID       string          `json:"item_id"`
+	SKU          string          `json:"sku"`
+	Barcode      string          `json:"barcode"`
+	Cost         decimal.Decimal `json:"cost"`
+	PurchaseCost decimal.Decimal `json:"purchase_cost"`
 	// DefaultPrice es el precio de venta. Puede ser 0 cuando pricing_type = "VARIABLE"
 	// (en ese caso el precio real está en stores[].price, que no mapeamos por K.I.S.S.).
-	DefaultPrice float64 `json:"default_price"`
+	DefaultPrice decimal.Decimal `json:"default_price"`
 }
 
 // Category representa una categoría de productos.
@@ -40,14 +44,14 @@ type Category struct {
 
 // Receipt representa una boleta de venta o reembolso.
 type Receipt struct {
-	ReceiptNumber string     `json:"receipt_number"`
-	ReceiptType   string     `json:"receipt_type"` // SALE, REFUND
+	ReceiptNumber string `json:"receipt_number"`
+	ReceiptType   string `json:"receipt_type"` // SALE, REFUND
 	// Status puede ser DONE, CANCELLED u OPEN.
 	// Loyverse asigna DONE a las transacciones completadas y CANCELLED a las anuladas.
 	// Solo los receipts DONE deben contarse en reportes de ventas.
-	Status      string     `json:"status"`
-	TotalMoney  float64    `json:"total_money"`
-	CreatedAt   time.Time  `json:"created_at"`
+	Status     string          `json:"status"`
+	TotalMoney decimal.Decimal `json:"total_money"`
+	CreatedAt  time.Time       `json:"created_at"`
 	// ReceiptDate es el timestamp real de la transacción en el POS.
 	// Para ventas online coincide con CreatedAt. Para ventas offline (POS sin conexión),
 	// CreatedAt = tiempo de upload al servidor; ReceiptDate = tiempo real de la venta.
@@ -58,24 +62,33 @@ type Receipt struct {
 
 // LineItem representa un producto vendido dentro de una boleta.
 type LineItem struct {
-	ItemID    string  `json:"item_id"`
-	VariantID string  `json:"variant_id"`
-	Quantity  float64 `json:"quantity"`
+	ItemID    string          `json:"item_id"`
+	VariantID string          `json:"variant_id"`
+	Quantity  decimal.Decimal `json:"quantity"`
 }
 
 // Shift representa un turno de caja.
 type Shift struct {
-	ID       string    `json:"id"`
-	OpenedAt time.Time `json:"opened_at"`
-	ClosedAt time.Time `json:"closed_at"`
-	PaidOut  float64   `json:"paid_out"`
+	ID            string          `json:"id"`
+	OpenedAt      time.Time       `json:"opened_at"`
+	ClosedAt      time.Time       `json:"closed_at"`
+	PaidOut       decimal.Decimal `json:"paid_out"`
+	CashMovements []CashMovement  `json:"cash_movements"`
+}
+
+type CashMovement struct {
+	Type        string          `json:"type"`
+	MoneyAmount decimal.Decimal `json:"money_amount"`
+	Comment     string          `json:"comment"`
+	EmployeeID  string          `json:"employee_id"`
+	CreatedAt   time.Time       `json:"created_at"`
 }
 
 // InventoryLevel representa el stock de una variante en una tienda.
 type InventoryLevel struct {
-	VariantID string  `json:"variant_id"`
-	StoreID   string  `json:"store_id"`
-	InStock   float64 `json:"in_stock"`
+	VariantID string          `json:"variant_id"`
+	StoreID   string          `json:"store_id"`
+	InStock   decimal.Decimal `json:"in_stock"`
 }
 
 // Response containers for pagination

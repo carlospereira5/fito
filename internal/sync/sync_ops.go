@@ -77,11 +77,14 @@ func (s *Service) syncShifts(ctx context.Context) {
 		s.logger.Error("Error guardando turnos en SQLite", "err", err)
 		return
 	}
+	if err := s.store.UpsertPayments(ctx, shifts); err != nil {
+		s.logger.Error("Error guardando pagos de los turnos en SQLite", "err", err)
+		return
+	}
 	s.logger.Info("Turnos sincronizados", "cantidad", len(shifts))
 }
 
 // syncReceipts sincroniza recibos incrementalmente con ventana de solapamiento.
-// Después de guardar, dispara el motor FIFO para items con stock potencialmente en 0.
 func (s *Service) syncReceipts(ctx context.Context) {
 	lastSync, err := s.store.GetLastSyncTime(ctx, "receipts")
 	if err != nil {
@@ -118,22 +121,4 @@ func (s *Service) syncReceipts(ctx context.Context) {
 		return
 	}
 	s.logger.Info("Recibos sincronizados", "cantidad", len(receipts))
-
-	// Gatillo FIFO: revisar items vendidos para detectar stock en 0 e inyectar lotes.
-	soldItems := make(map[string]bool)
-	for _, r := range receipts {
-		if r.ReceiptType == "SALE" {
-			for _, li := range r.LineItems {
-				soldItems[li.ItemID] = true
-			}
-		}
-	}
-	for itemID := range soldItems {
-		if err := s.fifo.InjectIfStockEmpty(ctx, itemID); err != nil {
-			s.logger.Error("Error procesando lote FIFO", "item_id", itemID, "err", err)
-		}
-	}
-	if len(soldItems) > 0 {
-		s.logger.Debug("Gatillo FIFO ejecutado", "items_únicos", len(soldItems))
-	}
 }

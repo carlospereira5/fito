@@ -6,120 +6,66 @@ import (
 	"fmt"
 
 	"fito/internal/domain"
-
-	"github.com/charmbracelet/log"
 )
 
 type UserRepo struct {
-	Store  *SQLite
-	Logger *log.Logger
+	store *SQLite
 }
 
-func NewUserRepo(store *SQLite, logger *log.Logger) *UserRepo {
-	return &UserRepo{Store: store, Logger: logger}
+func NewUserRepo(store *SQLite) *UserRepo {
+	return &UserRepo{store: store}
 }
 
-// GetUserByID busca un usuario por su ID y lo mapea al struct domain.User.
 func (r *UserRepo) GetUserByID(ctx context.Context, id int64) (domain.User, error) {
-	// Armamos la consulta...
-	query := `SELECT id, name FROM users WHERE id = ?`
-	// Ejecutamos la consulta. QueryRowContext es para cuando esperamos exactamente 1 fila.
-	row := r.Store.Db.QueryRowContext(ctx, query, id)
-
-	// Creamos un struct temporal para almacenar los datos de la consulta.
-	var u = domain.User{}
-	// Mapeo: Pasamos punteros a los campos del struct u.
-	// El orden en Scan DEBE coincidir con el orden en el SELECT.
-	err := row.Scan(&u.Id, &u.Name)
-	if err != nil {
-		// Es importante distinguir entre "no encontrado" y un error técnico.
-		if err == sql.ErrNoRows {
-			return u, fmt.Errorf("escaneando usuario: %w", err)
-		}
-		return u, fmt.Errorf("error escaneando usuario: %w", err)
+	var u domain.User
+	err := r.store.Db.QueryRowContext(ctx, `SELECT id, name FROM users WHERE id = ?`, id).
+		Scan(&u.ID, &u.Name)
+	if err == sql.ErrNoRows {
+		return u, fmt.Errorf("db: user %d not found", id)
 	}
-	// Retornamos el usuario!
+	if err != nil {
+		return u, fmt.Errorf("db: get user %d: %w", id, err)
+	}
 	return u, nil
 }
 
-// GetAllUsers lista todos los usuarios mapeándolos a un slice de structs.
 func (r *UserRepo) GetAllUsers(ctx context.Context) ([]domain.User, error) {
-	// Preparamos la consulta...
-	query := `SELECT id, name FROM users`
-
-	// QueryContext se usa para múltiples filas.
-	rows, err := r.Store.Db.QueryContext(ctx, query)
+	rows, err := r.store.Db.QueryContext(ctx, `SELECT id, name FROM users`)
 	if err != nil {
-		return nil, fmt.Errorf("error consultando usuarios: %w", err)
+		return nil, fmt.Errorf("db: get all users: %w", err)
 	}
-	// IMPORTANTE: Siempre cerrar el cursor de filas para no dejar conexiones abiertas.
 	defer rows.Close()
 
-	// Creamos un slice de Users para almacenarlos.
 	var users []domain.User
-
-	// Iteramos sobre las filas.
 	for rows.Next() {
-		var u = domain.User{}
-		// Mapeamos la fila actual al struct temporal u.
-		if err := rows.Scan(&u.Id, &u.Name); err != nil {
-			return nil, fmt.Errorf("error escaneando fila de usuario: %w", err)
+		var u domain.User
+		if err := rows.Scan(&u.ID, &u.Name); err != nil {
+			return nil, fmt.Errorf("db: scan user: %w", err)
 		}
-		// Añadimos el struct al slice.
 		users = append(users, u)
 	}
-	// Siempre chequear si hubo un error durante la iteración.
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("error durante la iteracion de usuarios: %w", err)
-	}
-	return users, nil
+	return users, rows.Err()
 }
 
-// CreateUser crea un nuevo usuario
 func (r *UserRepo) CreateUser(ctx context.Context, name string) (int64, error) {
-	// Armamos la consulta...
-	query := `INSERT INTO users (name)
-	VALUES (?);`
-	// Ejecutamos la consulta
-	result, err := r.Store.Db.ExecContext(ctx, query, name)
+	result, err := r.store.Db.ExecContext(ctx, `INSERT INTO users (name) VALUES (?)`, name)
 	if err != nil {
-		return 0, fmt.Errorf("ejecutando consulta: %w", err)
+		return 0, fmt.Errorf("db: create user: %w", err)
 	}
-	id, err := result.LastInsertId()
-	if err != nil {
-		return 0, err
-	}
-	return id, nil
+	return result.LastInsertId()
 }
 
 func (r *UserRepo) DeleteUser(ctx context.Context, id int64) error {
-	// Armamos consulta...
-	query := `DELETE FROM users WHERE id=?;`
-
-	// Ejecutamos la consulta
-	result, err := r.Store.Db.ExecContext(ctx, query, id)
+	result, err := r.store.Db.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, id)
 	if err != nil {
-		return fmt.Errorf("ejecutando delete: %w", err)
+		return fmt.Errorf("db: delete user %d: %w", id, err)
 	}
-	rows_affected, err := result.RowsAffected()
-	if err != nil || rows_affected == 0 {
-		return fmt.Errorf("rows afectados durante consulta: %w", err)
-	}
-	return nil
-}
-
-// UpdateUser actualiza un registro de usuario
-func (r *UserRepo) UpdateUser(ctx context.Context, id int64) error {
-	// Armamos la consulta
-	query := `UPDATE FROM users WHERE id = ?`
-
-	result, err := r.Store.Db.ExecContext(ctx, query, id)
+	n, err := result.RowsAffected()
 	if err != nil {
-		return fmt.Errorf("ejecutando consulta: %w", err)
+		return fmt.Errorf("db: delete user %d rows affected: %w", id, err)
 	}
-	rows_affected, err := result.RowsAffected()
-	if err != nil || rows_affected == 0 {
-		return fmt.Errorf("rows affected: %w", err)
+	if n == 0 {
+		return fmt.Errorf("db: user %d not found", id)
 	}
 	return nil
 }

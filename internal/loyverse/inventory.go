@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+
+	"github.com/shopspring/decimal"
 )
 
 // GetInventoryLevels obtiene los niveles de stock para todas las variantes.
@@ -42,23 +44,23 @@ func (c *Client) GetInventoryLevels(ctx context.Context) ([]InventoryLevel, erro
 }
 
 // GetItemStock consulta en tiempo real el stock actual de un producto en Loyverse.
-func (c *Client) GetItemStock(ctx context.Context, itemID string) (float64, error) {
+func (c *Client) GetItemStock(ctx context.Context, itemID string) (decimal.Decimal, error) {
 	c.logger.Info("Querying item stock", "component", "loyverse", "item_id", itemID)
 
 	// 1. Obtener la variante principal
 	reqItem, err := c.buildRequest(ctx, http.MethodGet, "/items/"+itemID, nil, nil)
 	if err != nil {
-		return 0, err
+		return decimal.NewFromInt(0), err
 	}
 
 	var item Item
 	if err := c.do(reqItem, &item); err != nil {
-		return 0, fmt.Errorf("loyverse: get item %s: %w", itemID, err)
+		return decimal.NewFromInt(0), fmt.Errorf("loyverse: get item %s: %w", itemID, err)
 	}
 
 	if len(item.Variants) == 0 {
 		c.logger.Warn("Item has no variants", "component", "loyverse", "item_id", itemID)
-		return 0, fmt.Errorf("loyverse: item %s has no variants", itemID)
+		return decimal.NewFromInt(0), fmt.Errorf("loyverse: item %s has no variants", itemID)
 	}
 	variantID := item.Variants[0].VariantID
 
@@ -66,17 +68,17 @@ func (c *Client) GetItemStock(ctx context.Context, itemID string) (float64, erro
 	params := url.Values{"variant_ids": {variantID}}
 	reqInv, err := c.buildRequest(ctx, http.MethodGet, "/inventory", nil, params)
 	if err != nil {
-		return 0, err
+		return decimal.NewFromInt(0), err
 	}
 
 	var invResp InventoryResponse
 	if err := c.do(reqInv, &invResp); err != nil {
-		return 0, fmt.Errorf("loyverse: get inventory for variant %s: %w", variantID, err)
+		return decimal.NewFromInt(0), fmt.Errorf("loyverse: get inventory for variant %s: %w", variantID, err)
 	}
 
 	if len(invResp.Inventories) == 0 {
 		c.logger.Warn("No inventory record for variant, assuming zero stock", "component", "loyverse", "item_id", itemID, "variant_id", variantID)
-		return 0, nil // Si no hay registro, asumimos stock 0
+		return decimal.NewFromInt(0), nil // Si no hay registro, asumimos stock 0
 	}
 
 	stock := invResp.Inventories[0].InStock
@@ -131,7 +133,7 @@ func (c *Client) adjustStock(ctx context.Context, itemID string, delta float64) 
 	// Si no hay registro de inventario (ej: track_stock recién habilitado), usamos la primera
 	// tienda del item para crear el registro inicial con stock base = 0.
 	var storeID string
-	var currentStock float64
+	var currentStock decimal.Decimal
 
 	if len(invResp.Inventories) == 0 {
 		if len(item.Stores) == 0 {
@@ -139,7 +141,7 @@ func (c *Client) adjustStock(ctx context.Context, itemID string, delta float64) 
 			return fmt.Errorf("loyverse: no hay inventory ni stores para item %s", itemID)
 		}
 		storeID = item.Stores[0].StoreID
-		currentStock = 0
+		currentStock = decimal.NewFromInt(0)
 		c.logger.Warn("Sin registro de inventario, creando inicial con stock base 0",
 			"component", "loyverse", "item_id", itemID, "store_id", storeID)
 	} else {
@@ -147,7 +149,7 @@ func (c *Client) adjustStock(ctx context.Context, itemID string, delta float64) 
 		currentStock = invResp.Inventories[0].InStock
 	}
 
-	newStock := currentStock + delta
+	newStock := currentStock.Add(decimal.NewFromFloat(delta))
 	c.logger.Info("Stock adjustment calculated", "component", "loyverse", "item_id", itemID, "stock_before", currentStock, "delta", delta, "stock_after", newStock)
 
 	payload := map[string]any{

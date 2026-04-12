@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"sync"
 	"sync/atomic"
+
+	"github.com/shopspring/decimal"
 )
 
 const stockResetWorkers = 5
@@ -96,7 +98,7 @@ func (c *Client) ResetNegativeStockLevels(ctx context.Context) (ok int, failed i
 	// Filtrar solo niveles con stock negativo
 	var negative []InventoryLevel
 	for _, l := range levels {
-		if l.InStock < 0 {
+		if l.InStock.LessThan(decimal.NewFromInt(0)) {
 			negative = append(negative, l)
 		}
 	}

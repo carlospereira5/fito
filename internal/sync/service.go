@@ -19,7 +19,6 @@ const (
 )
 
 // Config contiene los intervalos independientes para cada tipo de sync.
-// Receipts es el más crítico — dispara el motor FIFO.
 type Config struct {
 	ReceiptsInterval time.Duration
 	ItemsInterval    time.Duration
@@ -56,7 +55,7 @@ func NewService(store *db.SQLite, client *loyverse.Client, cfg Config, logger *l
 }
 
 // Start lanza 4 tickers independientes.
-// Receipts es el más frecuente — es el trigger del motor FIFO.
+// Receipts es el más frecuente
 // Se bloquea hasta que ctx se cancela.
 func (s *Service) Start(ctx context.Context) {
 	s.logger.Info("Iniciando sincronización",
