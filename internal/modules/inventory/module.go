@@ -4,6 +4,7 @@ package inventory
 import (
 	"context"
 	"fmt"
+	"time"
 
 	charm "github.com/charmbracelet/log"
 
@@ -58,12 +59,11 @@ func (m *Module) ReadTools() []agentllm.ToolDef {
 		{
 			Name: "get_units_sold",
 			Description: "Retorna las unidades vendidas de un producto en un período. " +
-				"Usa receipt_date para el filtro (tiempo real del POS, no upload time). " +
-				"since y until en formato RFC3339 (ej: 2026-01-01T00:00:00Z).",
+				"since y until en formato YYYY-MM-DD (hora local Santiago).",
 			Parameters: []agentllm.ParamDef{
 				{Name: "product_id", Type: "string", Description: "ID del producto en Loyverse."},
-				{Name: "since", Type: "string", Description: "Inicio del período en RFC3339."},
-				{Name: "until", Type: "string", Description: "Fin del período en RFC3339."},
+				{Name: "since", Type: "string", Description: "Fecha de inicio en formato YYYY-MM-DD."},
+				{Name: "until", Type: "string", Description: "Fecha de fin en formato YYYY-MM-DD (incluye todo el día)."},
 			},
 			Required: []string{"product_id", "since", "until"},
 		},
@@ -90,8 +90,12 @@ func (m *Module) Read(ctx context.Context, tool string, args map[string]any) (ma
 
 	case "get_units_sold":
 		productID, _ := args["product_id"].(string)
-		since, _ := args["since"].(string)
-		until, _ := args["until"].(string)
+		sinceRaw, _ := args["since"].(string)
+		untilRaw, _ := args["until"].(string)
+		since, until, err := toUTCBounds(sinceRaw, untilRaw)
+		if err != nil {
+			return nil, fmt.Errorf("get_units_sold: %w", err)
+		}
 		return m.queryUnitsSold(ctx, productID, since, until)
 	}
 	return nil, fmt.Errorf("inventory: herramienta desconocida %q", tool)
@@ -141,6 +145,25 @@ GROUP BY i.id, i.name`
 }
 
 // ── helpers ───────────────────────────────────────────────────────────────────
+
+// toUTCBounds convierte fechas YYYY-MM-DD (Santiago) a RFC3339 UTC para queries SQLite.
+// until se extiende al último segundo del día para cubrir ventas nocturnas.
+func toUTCBounds(sinceDate, untilDate string) (since, until string, err error) {
+	loc, locErr := time.LoadLocation("America/Santiago")
+	if locErr != nil {
+		loc = time.FixedZone("CLT", -4*60*60)
+	}
+	s, err := time.ParseInLocation("2006-01-02", sinceDate, loc)
+	if err != nil {
+		return "", "", fmt.Errorf("fecha 'since' inválida %q: %w", sinceDate, err)
+	}
+	u, err := time.ParseInLocation("2006-01-02", untilDate, loc)
+	if err != nil {
+		return "", "", fmt.Errorf("fecha 'until' inválida %q: %w", untilDate, err)
+	}
+	u = u.Add(24*time.Hour - time.Second)
+	return s.UTC().Format(time.RFC3339), u.UTC().Format(time.RFC3339), nil
+}
 
 func marshalItem(i domain.Item) map[string]any {
 	return map[string]any{

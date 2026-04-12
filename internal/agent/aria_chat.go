@@ -86,7 +86,9 @@ func (a *Aria) buildPrompt(ctx context.Context, userID string) string {
 }
 
 // execute es el dispatcher interno — rutea al módulo correcto via registry.
+// Algunos modelos via OpenRouter prefijan los tool names con "default_api." — lo stripeamos.
 func (a *Aria) execute(ctx context.Context, name string, args map[string]any) (map[string]any, error) {
+	name = strings.TrimPrefix(name, "default_api.")
 	a.logger.Debug("Ejecutando tool", "name", name, "args", fmt.Sprintf("%v", args))
 	result, err := a.registry.Execute(ctx, name, args)
 	if err != nil {
