@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fito/internal/application"
 	"fito/internal/db"
 	"os"
 
@@ -27,9 +26,4 @@ func main() {
 	if err := store.MigrateContext(ctx); err != nil {
 		logger.Fatal("Error ejecutando migraciones", "error", err)
 	}
-
-	// Dependency injection
-	user_repo := db.NewUserRepo(store, logger)
-	service := application.NewService(user_repo, logger)
-
 }
