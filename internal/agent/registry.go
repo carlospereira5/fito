@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"sync"
 
-	agentllm "aria/internal/agent/llm"
+	agentllm "fito/internal/agent/llm"
 )
 
 // ToolHandler procesa una tool call del LLM.

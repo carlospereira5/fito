@@ -8,7 +8,7 @@ import (
 
 	"github.com/charmbracelet/log"
 
-	agentllm "aria/internal/agent/llm"
+	agentllm "fito/internal/agent/llm"
 	"golang.org/x/sync/errgroup"
 )
 

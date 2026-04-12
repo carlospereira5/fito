@@ -5,7 +5,7 @@ import (
 	"context"
 	"fmt"
 
-	agentllm "aria/internal/agent/llm"
+	agentllm "fito/internal/agent/llm"
 )
 
 // ChatStream envía un mensaje al LLM y retorna un canal de eventos de streaming.

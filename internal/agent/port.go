@@ -18,8 +18,8 @@ import (
 
 	"github.com/charmbracelet/log"
 
-	agentllm "aria/internal/agent/llm"
-	"aria/internal/resources/loyverse"
+	agentllm "fito/internal/agent/llm"
+	"fito/internal/loyverse"
 )
 
 // LoyverseAPI — admin operations on Loyverse inventory.

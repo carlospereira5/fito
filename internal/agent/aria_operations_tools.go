@@ -10,7 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	agentllm "aria/internal/agent/llm"
+	agentllm "fito/internal/agent/llm"
 )
 
 // registerOpsTools registra las tools del log de operaciones.

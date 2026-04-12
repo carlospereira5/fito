@@ -10,7 +10,7 @@ import (
 	"fmt"
 	"strings"
 
-	agentllm "aria/internal/agent/llm"
+	agentllm "fito/internal/agent/llm"
 )
 
 // registerCoreTools registra las tools que son responsabilidad del agente,
