@@ -48,12 +48,23 @@ func (m *Module) PromptSection(ctx context.Context, _ string) string {
 		return ""
 	}
 
+	userNames := make(map[int64]string)
+	if users, err := m.users.GetAllUsers(ctx); err == nil {
+		for _, u := range users {
+			userNames[u.ID] = u.Name
+		}
+	}
+
 	var b strings.Builder
 	b.WriteString("\n## TAREAS PENDIENTES\n")
 	for _, t := range pending {
+		name := userNames[t.UserID]
+		if name == "" {
+			name = fmt.Sprintf("usuario %d", t.UserID)
+		}
 		deadline := t.Deadline.Format("02/01/2006")
-		fmt.Fprintf(&b, "- ID %d [usuario %d]: %s (vence %s, estado: %s)\n",
-			t.ID, t.UserID, t.Name, deadline, t.Status)
+		fmt.Fprintf(&b, "- ID %d [%s]: %s (vence %s, estado: %s)\n",
+			t.ID, name, t.Name, deadline, t.Status)
 	}
 	return b.String()
 }

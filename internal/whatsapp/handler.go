@@ -90,39 +90,8 @@ func (b *Bot) dispatchMessage(msg *events.Message) {
 	b.processMessage(ctx, msg.Info.Chat, senderID, text)
 }
 
-const welcomeMessage = `¡Hola! Soy *Aria* 👋
-
-Soy la asistente del negocio. Puedo ayudarte con:
-
-*💰 Deudas*
-• "Registrar deuda de $50.000 a Juan"
-• "Juan pagó $20.000"
-• "Ver deudas pendientes"
-
-*✅ Tareas*
-• "Agregar tarea: llamar al proveedor"
-• "Ver tareas pendientes"
-
-*📦 Inventario*
-• "¿Cuánto stock tiene Coca-Cola?"
-• "¿Cuál es el precio de las papas?"
-
-*📊 Ventas*
-• "¿Cuánto vendimos hoy?"`
-
 // processMessage gestiona el ciclo de una conversación de texto.
 func (b *Bot) processMessage(ctx context.Context, chat types.JID, senderID string, text string) {
-	b.seenMu.Lock()
-	firstTime := !b.seenUsers[senderID]
-	if firstTime {
-		b.seenUsers[senderID] = true
-	}
-	b.seenMu.Unlock()
-
-	if firstTime {
-		b.sendReply(ctx, chat, welcomeMessage)
-	}
-
 	response, err := b.agent.Chat(ctx, senderID, text)
 	if err != nil {
 		b.logger.Error("Error en Chat", "sender", senderID, "err", err)

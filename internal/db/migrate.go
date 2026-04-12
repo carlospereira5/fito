@@ -81,19 +81,6 @@ func (s *SQLite) MigrateContext(ctx context.Context) error {
 		employee_id TEXT NOT NULL DEFAULT '',
 		created_at TEXT NOT NULL,
 		UNIQUE(shift_id, created_at, type, money_amount_int)
-	)STRICT;`, `
-	CREATE TABLE IF NOT EXISTS inventory_waste (
-		id INTEGER PRIMARY KEY,
-		item_id TEXT NOT NULL,
-		name TEXT NOT NULL,
-		employee INTEGER REFERENCES users(id) ON DELETE CASCADE,
-		reason TEXT NOT NULL, -- merma, consumo personal
-		created_at TEXT NOT NULL
-	)STRICT;`,
-		`CREATE TABLE IF NOT EXISTS providers (
-		id INTEGER PRIMARY KEY,
-		name TEXT NOT NULL,
-		aliases TEXT -- JSON array de nombres alternativos
 	)STRICT;`}
 
 	for _, query := range queries {

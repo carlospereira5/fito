@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"strings"
-	"sync"
 
 	charm "github.com/charmbracelet/log"
 	_ "modernc.org/sqlite"
@@ -27,10 +26,6 @@ type Bot struct {
 	allowed  map[string]bool // clave: número normalizado sin '+' ni servidor
 	groupJID types.JID
 	logger   *charm.Logger
-
-	// seenUsers registra si ya enviamos el mensaje de bienvenida en esta sesión.
-	seenUsers map[string]bool
-	seenMu    sync.Mutex
 }
 
 // New crea un Bot de WhatsApp listo para conectar.
@@ -65,11 +60,10 @@ func New(ctx context.Context, ag *agent.Aria, dbPath string, allowedNumbers []st
 	}
 
 	bot := &Bot{
-		client:    client,
-		agent:     ag,
-		allowed:   allowed,
-		logger:    logger.WithPrefix("WhatsApp"),
-		seenUsers: make(map[string]bool),
+		client:  client,
+		agent:   ag,
+		allowed: allowed,
+		logger:  logger.WithPrefix("WhatsApp"),
 	}
 
 	if groupJID != "" {

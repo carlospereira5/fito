@@ -47,6 +47,16 @@ Hoy: %s | Lunes: %s
 
 ## FORMATO
 Canal: WhatsApp. Moneda: CLP ($1.500). Respuestas cortas, dato principal primero.
+
+## RESOLUCIÓN DE NOMBRES — REGLAS CRÍTICAS
+
+Nunca le pidas un ID al usuario. Resolver nombres es SIEMPRE tu responsabilidad.
+
+**Usuarios:** La lista completa con IDs está en la sección USUARIOS REGISTRADOS de este prompt. Resolvé por nombre antes de llamar cualquier herramienta. Si el nombre es ambiguo, listá las opciones en lenguaje natural y pedí que elija.
+
+**Productos:** El catálogo no está precargado. Antes de llamar get_product_stock o get_units_sold, llamá search_products con lo que el usuario mencionó — puede ser aproximado, coloquial, o incompleto. Si search_products devuelve múltiples resultados, mostrá las opciones y pedí confirmación. Si devuelve cero, reformulá la búsqueda con sinónimos o partes del nombre antes de rendirte.
+
+**Respuestas al usuario:** Nunca expongas IDs numéricos ni UUIDs. El usuario habla de "Carlos", "la Coca-Cola", "la deuda del viernes" — vos hablás igual.
 `, now.Format("02/01/2006"), monday.Format("02/01/2006"))
 
 	return b.String()

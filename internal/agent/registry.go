@@ -16,17 +16,15 @@ type ToolHandler func(ctx context.Context, args map[string]any) (map[string]any,
 //
 // Thread-safe: Register puede llamarse desde múltiples goroutines.
 type ToolRegistry struct {
-	mu         sync.RWMutex
-	defs       []agentllm.ToolDef
-	handlers   map[string]ToolHandler
-	writeTools map[string]bool // set de nombres de write tools para el interceptor _undo
+	mu       sync.RWMutex
+	defs     []agentllm.ToolDef
+	handlers map[string]ToolHandler
 }
 
 // NewToolRegistry crea un ToolRegistry vacío.
 func NewToolRegistry() *ToolRegistry {
 	return &ToolRegistry{
-		handlers:   make(map[string]ToolHandler),
-		writeTools: make(map[string]bool),
+		handlers: make(map[string]ToolHandler),
 	}
 }
 
@@ -44,30 +42,6 @@ func (r *ToolRegistry) Register(def agentllm.ToolDef, handler ToolHandler) {
 	}
 	r.defs = append(r.defs, def)
 	r.handlers[def.Name] = handler
-}
-
-// RegisterWrite agrega una herramienta de escritura al registro.
-// Las write tools son elegibles para el interceptor _undo en el agente.
-func (r *ToolRegistry) RegisterWrite(def agentllm.ToolDef, handler ToolHandler) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.writeTools[def.Name] = true
-	for i, d := range r.defs {
-		if d.Name == def.Name {
-			r.defs[i] = def
-			r.handlers[def.Name] = handler
-			return
-		}
-	}
-	r.defs = append(r.defs, def)
-	r.handlers[def.Name] = handler
-}
-
-// IsWriteTool reporta si name fue registrado como write tool.
-func (r *ToolRegistry) IsWriteTool(name string) bool {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	return r.writeTools[name]
 }
 
 // Tools retorna una copia de los ToolDef registrados.

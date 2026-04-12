@@ -38,7 +38,7 @@ func (a *Aria) provisionModules() {
 
 		isWriter := false
 		if w, ok := m.(DataWriter); ok {
-			a.registerWriteTools(w)
+			a.registerDataWriter(w)
 			toolCount += len(w.WriteTools())
 			isWriter = true
 		}
@@ -86,11 +86,11 @@ func (a *Aria) registerReadTools(r DataReader) {
 	}
 }
 
-func (a *Aria) registerWriteTools(w DataWriter) {
+func (a *Aria) registerDataWriter(w DataWriter) {
 	for _, tool := range w.WriteTools() {
 		toolName := tool.Name
 		writer := w
-		a.registry.RegisterWrite(tool, func(ctx context.Context, args map[string]any) (map[string]any, error) {
+		a.registry.Register(tool, func(ctx context.Context, args map[string]any) (map[string]any, error) {
 			return writer.Write(ctx, toolName, args)
 		})
 	}

@@ -39,7 +39,7 @@ The Go module is `fito`. Some files in `internal/agent/` still import from `aria
 cmd/main.go
   └── db.NewDB (SQLite, WAL)
   └── sync.Service        → Loyverse API → SQLite (background tickers)
-  └── agent.New(llm, db, memory, modules)
+  └── agent.New(llm, db, modules)
         └── ToolRegistry  → handlers de módulos
         └── Executor      → tool calls en paralelo (errgroup)
         └── SessionManager → sesiones LLM por usuario (TTL 30min)
@@ -52,12 +52,9 @@ cmd/main.go
 - `aria.go` — struct, constructor `New()`, functional options
 - `aria_chat.go` — `Chat()`, loop de function calling (max 5 iter), `buildPrompt()`
 - `aria_provision.go` — lifecycle de módulos: `Schema()` → `Init()` → registro de tools
-- `aria_memory_tools.go` — tools core: `remember`, `save_product_alias`
-- `aria_operations_tools.go` — `revert_last_action` (undo)
 - `executor.go` — ejecución paralela con panic recovery
 - `registry.go` — thread-safe map de tool name → handler
 - `messenger.go` — interfaz `Messenger` (desacopla del canal de entrega)
-- `memory.go` — interfaz `Memory` (cross-cutting: perfil, memorias, aliases)
 - `port.go` — contratos de módulos (ver abajo)
 - `context.go` — helpers para `userID` en `context.Context`
 
@@ -80,18 +77,6 @@ El agente acepta ambas generaciones vía type assertions en `provisionModules()`
 **`PortDeps`** — recursos inyectados a cada módulo en Init: `DB PortDB`, `Logger`, `LLM`, `Loyverse LoyverseAPI`, `Messenger`.
 
 **`PortDB`** — interfaz sobre `*sql.DB` (`QueryContext`, `QueryRowContext`, `ExecContext`). Los módulos usan solo PortDB, nunca `*sql.DB` directamente.
-
-### Undo pattern
-
-Las write tools retornan un campo `_undo` en su resultado:
-```go
-result["_undo"] = map[string]any{
-    "description": "...",
-    "tool":        "undo_xxx",
-    "args":        map[string]any{...},
-}
-```
-El agente intercepta este campo en `execute()`, lo persiste en `agent_operations` via `OperationsLog`, y lo elimina del resultado antes de enviarlo al LLM. `revert_last_action` consulta el log y ejecuta el undo tool correspondiente.
 
 ### LLM (internal/agent/llm/)
 
