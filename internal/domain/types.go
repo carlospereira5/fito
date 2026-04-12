@@ -6,6 +6,16 @@ import (
 	"github.com/shopspring/decimal"
 )
 
+// ToCents convierte decimal.Decimal a enteros (cents × 100) para almacenar en la DB.
+func ToCents(d decimal.Decimal) int64 {
+	return d.Mul(decimal.NewFromInt(100)).Round(0).IntPart()
+}
+
+// FromCents convierte enteros (cents × 100) leídos de la DB a decimal.Decimal.
+func FromCents(i int64) decimal.Decimal {
+	return decimal.NewFromInt(i).Shift(-2)
+}
+
 // --- Entidades del negocio ---
 
 type User struct {

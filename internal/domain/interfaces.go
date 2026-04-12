@@ -6,6 +6,7 @@ type UserRepository interface {
 	GetUserByID(ctx context.Context, id int64) (User, error)
 	GetAllUsers(ctx context.Context) ([]User, error)
 	CreateUser(ctx context.Context, name string) (int64, error)
+	UpdateUser(ctx context.Context, id int64, name string) error
 	DeleteUser(ctx context.Context, id int64) error
 }
 

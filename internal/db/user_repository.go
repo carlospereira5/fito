@@ -55,6 +55,21 @@ func (r *UserRepo) CreateUser(ctx context.Context, name string) (int64, error) {
 	return result.LastInsertId()
 }
 
+func (r *UserRepo) UpdateUser(ctx context.Context, id int64, name string) error {
+	result, err := r.store.Db.ExecContext(ctx, `UPDATE users SET name = ? WHERE id = ?`, name, id)
+	if err != nil {
+		return fmt.Errorf("db: update user %d: %w", id, err)
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("db: update user %d rows affected: %w", id, err)
+	}
+	if n == 0 {
+		return fmt.Errorf("db: user %d not found", id)
+	}
+	return nil
+}
+
 func (r *UserRepo) DeleteUser(ctx context.Context, id int64) error {
 	result, err := r.store.Db.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, id)
 	if err != nil {
