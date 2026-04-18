@@ -77,10 +77,6 @@ func (s *Service) syncShifts(ctx context.Context) {
 		s.logger.Error("Error guardando turnos en SQLite", "err", err)
 		return
 	}
-	if err := s.store.UpsertPayments(ctx, shifts); err != nil {
-		s.logger.Error("Error guardando pagos de los turnos en SQLite", "err", err)
-		return
-	}
 	s.logger.Info("Turnos sincronizados", "cantidad", len(shifts))
 }
 

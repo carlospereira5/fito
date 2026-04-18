@@ -235,24 +235,3 @@ func (s *SQLite) UpdateLastSyncTime(ctx context.Context, key string, t time.Time
 	return err
 }
 
-func (s *SQLite) UpsertPayments(ctx context.Context, shifts []loyverse.Shift) error {
-	query := `INSERT OR IGNORE INTO payments (shift_id, type, money_amount_int, comment, employee_id, created_at)
-	VALUES (?, ?, ?, ?, ?, ?)
-	`
-
-	for _, sh := range shifts {
-		for _, mv := range sh.CashMovements {
-			if _, err := s.Db.ExecContext(ctx, query,
-				sh.ID,
-				mv.Type,
-				toCents(mv.MoneyAmount),
-				mv.Comment,
-				mv.EmployeeID,
-				mv.CreatedAt.UTC().Format(timeFormat),
-			); err != nil {
-				return fmt.Errorf("db: upsert payment shift %s: %w", sh.ID, err)
-			}
-		}
-	}
-	return nil
-}

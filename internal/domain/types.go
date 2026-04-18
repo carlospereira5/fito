@@ -98,13 +98,3 @@ type Shift struct {
 	NetSales     decimal.Decimal
 	PaymentsJSON string
 }
-
-type Payment struct {
-	ID          int64
-	ShiftID     string
-	Type        string
-	MoneyAmount decimal.Decimal
-	Comment     string
-	EmployeeID  string
-	CreatedAt   time.Time
-}

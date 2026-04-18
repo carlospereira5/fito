@@ -82,17 +82,7 @@ func (s *SQLite) MigrateContext(ctx context.Context) error {
 		discounts_int     INTEGER NOT NULL DEFAULT 0,
 		net_sales_int     INTEGER NOT NULL DEFAULT 0,
 		payments_json     TEXT NOT NULL DEFAULT '[]'
-	) STRICT;`, `
-	CREATE TABLE IF NOT EXISTS payments (
-		id INTEGER PRIMARY KEY AUTOINCREMENT,
-		shift_id TEXT NOT NULL REFERENCES shifts(id) ON DELETE CASCADE,
-		type TEXT NOT NULL DEFAULT '',
-		money_amount_int INTEGER NOT NULL,
-		comment TEXT NOT NULL DEFAULT '',
-		employee_id TEXT NOT NULL DEFAULT '',
-		created_at TEXT NOT NULL,
-		UNIQUE(shift_id, created_at, type, money_amount_int)
-	)STRICT;`}
+	) STRICT;`}
 
 	for _, query := range queries {
 		_, err := s.Db.ExecContext(ctx, query)
