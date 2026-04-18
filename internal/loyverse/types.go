@@ -23,6 +23,13 @@ type Item struct {
 	Stores     []ItemStore     `json:"stores"`
 }
 
+// VariantStore representa el precio de una variante en una tienda específica.
+// Es la fuente autoritativa de precio — siempre preferir sobre DefaultPrice.
+type VariantStore struct {
+	StoreID string          `json:"store_id"`
+	Price   decimal.Decimal `json:"price"`
+}
+
 // Variant representa una variante de un producto.
 type Variant struct {
 	VariantID    string          `json:"variant_id"`
@@ -31,9 +38,8 @@ type Variant struct {
 	Barcode      string          `json:"barcode"`
 	Cost         decimal.Decimal `json:"cost"`
 	PurchaseCost decimal.Decimal `json:"purchase_cost"`
-	// DefaultPrice es el precio de venta. Puede ser 0 cuando pricing_type = "VARIABLE"
-	// (en ese caso el precio real está en stores[].price, que no mapeamos por K.I.S.S.).
 	DefaultPrice decimal.Decimal `json:"default_price"`
+	Stores       []VariantStore  `json:"stores"`
 }
 
 // Category representa una categoría de productos.

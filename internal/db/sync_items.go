@@ -22,8 +22,13 @@ func (s *SQLite) UpsertItems(ctx context.Context, items []loyverse.Item) error {
 	for _, item := range items {
 		costInt := toCents(item.Cost)
 		priceInt := int64(0)
-		if len(item.Variants) > 0 && item.Variants[0].DefaultPrice.IsPositive() {
-			priceInt = toCents(item.Variants[0].DefaultPrice)
+		if len(item.Variants) > 0 {
+			v := item.Variants[0]
+			if len(v.Stores) > 0 && v.Stores[0].Price.IsPositive() {
+				priceInt = toCents(v.Stores[0].Price)
+			} else if v.DefaultPrice.IsPositive() {
+				priceInt = toCents(v.DefaultPrice)
+			}
 		}
 		if _, err := s.Db.ExecContext(ctx, query, item.ID, item.ItemName, item.CategoryID, costInt, priceInt); err != nil {
 			s.Logger.Error("Error en upsert de ítem", "item_id", item.ID, "err", err)
