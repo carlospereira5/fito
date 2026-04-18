@@ -76,6 +76,15 @@ func (sm *SessionManager) GetOrCreate(ctx context.Context, userID string, llm LL
 	return newSession, nil
 }
 
+// Exists informa si hay una sesión activa (dentro de TTL) para el usuario dado.
+// Se usa para evitar reconstruir el system prompt cuando la sesión ya existe.
+func (sm *SessionManager) Exists(userID string) bool {
+	sm.mu.RLock()
+	ms, ok := sm.sessions[userID]
+	sm.mu.RUnlock()
+	return ok && time.Since(ms.LastUsed) < sm.ttl
+}
+
 // Delete elimina la sesión de un usuario, forzando una sesión nueva en el próximo Chat.
 func (sm *SessionManager) Delete(userID string) {
 	sm.mu.Lock()

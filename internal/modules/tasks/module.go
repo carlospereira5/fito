@@ -16,6 +16,7 @@ import (
 type Module struct {
 	repo   domain.TaskRepository
 	users  domain.UserRepository
+	db     agent.PortDB
 	logger *charm.Logger
 }
 
@@ -27,21 +28,40 @@ func (m *Module) Schema() []string { return nil }
 func (m *Module) Init(deps agent.PortDeps) error {
 	m.repo = deps.Tasks
 	m.users = deps.Users
+	m.db = deps.DB
 	m.logger = deps.Logger
 	return nil
 }
 
-// PromptSection inyecta las tareas pendientes en el system prompt.
+// PromptSection inyecta solo las tareas activas en el system prompt.
+// Filtra directamente en la query — no carga tareas DONE/CANCELLED.
 func (m *Module) PromptSection(ctx context.Context, _ string) string {
-	tasks, err := m.repo.GetAll(ctx)
+	rows, err := m.db.QueryContext(ctx, `
+		SELECT t.id, t.user_id, t.task_name, t.deadline, t.status
+		FROM tasks t
+		WHERE t.status IN ('PENDING', 'IN_PROGRESS')
+		ORDER BY t.deadline ASC
+	`)
 	if err != nil {
 		return ""
 	}
-	pending := make([]domain.Task, 0, len(tasks))
-	for _, t := range tasks {
-		if t.Status == "PENDING" || t.Status == "IN_PROGRESS" {
-			pending = append(pending, t)
+	defer rows.Close()
+
+	type activeTask struct {
+		id       int64
+		userID   int64
+		name     string
+		deadline string
+		status   string
+	}
+
+	var pending []activeTask
+	for rows.Next() {
+		var at activeTask
+		if err := rows.Scan(&at.id, &at.userID, &at.name, &at.deadline, &at.status); err != nil {
+			continue
 		}
+		pending = append(pending, at)
 	}
 	if len(pending) == 0 {
 		return ""
@@ -56,14 +76,13 @@ func (m *Module) PromptSection(ctx context.Context, _ string) string {
 
 	var b strings.Builder
 	b.WriteString("\n## TAREAS PENDIENTES\n")
-	for _, t := range pending {
-		name := userNames[t.UserID]
+	for _, at := range pending {
+		name := userNames[at.userID]
 		if name == "" {
-			name = fmt.Sprintf("usuario %d", t.UserID)
+			name = fmt.Sprintf("usuario %d", at.userID)
 		}
-		deadline := t.Deadline.Format("02/01/2006")
 		fmt.Fprintf(&b, "- ID %d [%s]: %s (vence %s, estado: %s)\n",
-			t.ID, name, t.Name, deadline, t.Status)
+			at.id, name, at.name, at.deadline[:10], at.status)
 	}
 	return b.String()
 }

@@ -1,6 +1,14 @@
 package debts
 
-import "fito/internal/domain"
+import (
+	"fito/internal/domain"
+	"github.com/shopspring/decimal"
+)
+
+// fromCents convierte centavos×100 (almacenados en DB) a decimal.Decimal.
+func fromCents(i int64) decimal.Decimal {
+	return decimal.NewFromInt(i).Shift(-2)
+}
 
 func marshalDebt(d domain.Debt) map[string]any {
 	return map[string]any{

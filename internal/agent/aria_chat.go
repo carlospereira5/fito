@@ -55,7 +55,12 @@ func (a *Aria) ChatWithMessenger(ctx context.Context, userID, message string, m 
 }
 
 // getSession recupera o crea la sesión LLM para un usuario.
+// buildPrompt solo se invoca si la sesión no existe o expiró (TTL 30min).
+// Para sesiones activas, el costo de buildPrompt (queries a DB incluidas) se evita.
 func (a *Aria) getSession(ctx context.Context, userID string) (agentllm.Session, error) {
+	if a.sessions.Exists(userID) {
+		return a.sessions.GetOrCreate(ctx, userID, a.llm, "", a.registry.Tools())
+	}
 	prompt := a.buildPrompt(ctx, userID)
 	return a.sessions.GetOrCreate(ctx, userID, a.llm, prompt, a.registry.Tools())
 }
