@@ -31,6 +31,21 @@ func (m *Module) Write(ctx context.Context, tool string, args map[string]any) (m
 			paidAt = "now"
 		}
 
+		debt, err := m.debts.GetByID(ctx, debtID)
+		if err != nil {
+			return nil, fmt.Errorf("add_debt_payment: %w", err)
+		}
+		totalPaid, err := m.payments.GetTotalPaid(ctx, debtID)
+		if err != nil {
+			return nil, fmt.Errorf("add_debt_payment: %w", err)
+		}
+		pending := debt.TotalAmount.Sub(totalPaid)
+		payment := fromCents(amountCents)
+		if payment.GreaterThan(pending) {
+			return nil, fmt.Errorf("add_debt_payment: el pago ($%s) supera el saldo pendiente ($%s)",
+				payment.StringFixed(2), pending.StringFixed(2))
+		}
+
 		id, err := m.payments.Create(ctx, debtID, amountCents, notes, paidAt)
 		if err != nil {
 			return nil, fmt.Errorf("add_debt_payment: %w", err)
