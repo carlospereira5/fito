@@ -17,6 +17,7 @@ import (
 	"fito/internal/modules/accounting"
 	"fito/internal/modules/debts"
 	"fito/internal/modules/inventory"
+	"fito/internal/modules/shifts"
 	"fito/internal/modules/tasks"
 	"fito/internal/modules/users"
 	"fito/internal/sync"
@@ -83,6 +84,7 @@ func main() {
 		debts.New(),
 		inventory.New(),
 		accounting.New(),
+		shifts.New(),
 	}
 
 	// ── Agente ────────────────────────────────────────────────────────────────

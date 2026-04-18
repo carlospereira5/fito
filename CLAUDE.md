@@ -184,3 +184,23 @@ El schema vive íntegramente en `internal/db/migrate.go`. Las migraciones son id
 **Manejo de errores**: siempre wrappear con `fmt.Errorf("operacion: %w", err)` para tener contexto. No loguear Y retornar el mismo error — elegir uno.
 
 **Memoria (agent/memstore/)**: backed por SQLite actualmente. La interfaz `agent.Memory` está diseñada para ser reemplazada por Engram MCP.
+
+## Roadmap
+
+### Fito v1.0
+
+**Gestión propia (escritura):**
+- CRUD completo de deudas (crear, leer, actualizar, eliminar)
+- CRUD completo de tareas (crear, leer, actualizar, eliminar)
+- CRUD completo de usuarios (crear, leer, actualizar, eliminar)
+- Registro de pagos de deudas
+
+**Loyverse (solo lectura — todas las queries contra el mirror SQLite):**
+- Listar pagos individuales dentro de un shift
+- Ver resumen de un shift específico
+- Ver resumen de shifts en un rango de fechas o en un día particular
+- Ver resumen de ventas en un día particular o en un rango de fechas
+- Consultar unidades vendidas de un producto en un día o en un rango de fechas
+
+**Filtros requeridos en consultas de ventas y artículos:**
+- Todas las queries de resumen de ventas y de artículos vendidos DEBEN soportar filtro por categoría

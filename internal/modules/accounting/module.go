@@ -74,6 +74,7 @@ func (m *Module) ReadTools() []agentllm.ToolDef {
 			Parameters: []agentllm.ParamDef{
 				{Name: "since", Type: "string", Description: "Fecha de inicio en formato YYYY-MM-DD."},
 				{Name: "until", Type: "string", Description: "Fecha de fin en formato YYYY-MM-DD (incluye todo el día)."},
+				{Name: "category_id", Type: "string", Description: "ID de categoría para filtrar el resumen a los productos de esa categoría. Si se omite, incluye todas las categorías."},
 			},
 			Required: []string{"since", "until"},
 		},
@@ -85,6 +86,7 @@ func (m *Module) ReadTools() []agentllm.ToolDef {
 				{Name: "since", Type: "string", Description: "Fecha de inicio en formato YYYY-MM-DD."},
 				{Name: "until", Type: "string", Description: "Fecha de fin en formato YYYY-MM-DD (incluye todo el día)."},
 				{Name: "limit", Type: "integer", Description: "Máximo de productos a retornar. Default 20."},
+				{Name: "category_id", Type: "string", Description: "ID de categoría para filtrar. Si se omite, retorna todos los productos."},
 			},
 			Required: []string{"since", "until"},
 		},
@@ -115,6 +117,10 @@ func (m *Module) Read(ctx context.Context, tool string, args map[string]any) (ma
 
 	switch tool {
 	case "get_sales_summary":
+		categoryID, _ := args["category_id"].(string)
+		if categoryID != "" {
+			return m.querySalesSummaryByCategory(ctx, since, until, categoryID)
+		}
 		return m.querySalesSummary(ctx, since, until)
 
 	case "get_product_sales":
@@ -122,7 +128,8 @@ func (m *Module) Read(ctx context.Context, tool string, args map[string]any) (ma
 		if v, ok := args["limit"].(float64); ok && v > 0 {
 			limit = int(v)
 		}
-		return m.queryProductSales(ctx, since, until, limit)
+		categoryID, _ := args["category_id"].(string)
+		return m.queryProductSales(ctx, since, until, limit, categoryID)
 
 	case "get_category_sales":
 		return m.queryCategorySales(ctx, since, until)
@@ -165,8 +172,41 @@ WHERE status = 'DONE'
 	}, nil
 }
 
-func (m *Module) queryProductSales(ctx context.Context, since, until string, limit int) (map[string]any, error) {
+func (m *Module) querySalesSummaryByCategory(ctx context.Context, since, until, categoryID string) (map[string]any, error) {
 	const q = `
+SELECT
+    COUNT(DISTINCT r.id)                                                              AS sales_count,
+    CAST(SUM(CAST(json_extract(li.value, '$.quantity') AS REAL) * i.price_int) AS INTEGER) AS gross_sales_int
+FROM receipts r,
+    json_each(r.line_items_json) li
+JOIN items i ON i.id = json_extract(li.value, '$.item_id')
+WHERE r.status = 'DONE'
+    AND r.receipt_type = 'SALE'
+    AND COALESCE(r.receipt_date, r.created_at) BETWEEN ? AND ?
+    AND i.category_id = ?`
+
+	var salesCount int
+	var grossSalesInt int64
+	if err := m.db.QueryRowContext(ctx, q, since, until, categoryID).
+		Scan(&salesCount, &grossSalesInt); err != nil {
+		return nil, fmt.Errorf("get_sales_summary by category: %w", err)
+	}
+
+	return map[string]any{
+		"since":        since,
+		"until":        until,
+		"category_id":  categoryID,
+		"sales_count":  salesCount,
+		"refund_count": 0,
+		"gross_sales":  centsToString(grossSalesInt),
+		"refunds":      "0",
+		"net_sales":    centsToString(grossSalesInt),
+		"note":         "refunds_not_filtered",
+	}, nil
+}
+
+func (m *Module) queryProductSales(ctx context.Context, since, until string, limit int, categoryID string) (map[string]any, error) {
+	base := `
 SELECT
     i.name                                                                           AS product_name,
     i.id                                                                             AS product_id,
@@ -177,12 +217,26 @@ FROM receipts r,
 JOIN items i ON i.id = json_extract(li.value, '$.item_id')
 WHERE r.status = 'DONE'
     AND r.receipt_type = 'SALE'
-    AND COALESCE(r.receipt_date, r.created_at) BETWEEN ? AND ?
+    AND COALESCE(r.receipt_date, r.created_at) BETWEEN ? AND ?`
+
+	var q string
+	var queryArgs []any
+	if categoryID != "" {
+		q = base + `
+    AND i.category_id = ?
 GROUP BY i.id, i.name
 ORDER BY total_qty DESC
 LIMIT ?`
+		queryArgs = []any{since, until, categoryID, limit}
+	} else {
+		q = base + `
+GROUP BY i.id, i.name
+ORDER BY total_qty DESC
+LIMIT ?`
+		queryArgs = []any{since, until, limit}
+	}
 
-	rows, err := m.db.QueryContext(ctx, q, since, until, limit)
+	rows, err := m.db.QueryContext(ctx, q, queryArgs...)
 	if err != nil {
 		return nil, fmt.Errorf("get_product_sales: %w", err)
 	}
@@ -206,7 +260,11 @@ LIMIT ?`
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("get_product_sales rows: %w", err)
 	}
-	return map[string]any{"products": products, "total": len(products), "since": since, "until": until}, nil
+	result := map[string]any{"products": products, "total": len(products), "since": since, "until": until}
+	if categoryID != "" {
+		result["category_id"] = categoryID
+	}
+	return result, nil
 }
 
 func (m *Module) queryCategorySales(ctx context.Context, since, until string) (map[string]any, error) {

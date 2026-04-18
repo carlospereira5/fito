@@ -137,6 +137,32 @@ func (r *LoyverseRepo) GetShifts(ctx context.Context, since string, until string
 	return shifts, rows.Err()
 }
 
+func (r *LoyverseRepo) GetPaymentsByShift(ctx context.Context, shiftID string) ([]domain.Payment, error) {
+	rows, err := r.store.Db.QueryContext(ctx,
+		`SELECT id, shift_id, type, money_amount_int, comment, employee_id, created_at
+		 FROM payments WHERE shift_id = ? ORDER BY created_at`,
+		shiftID,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("db: get payments by shift %s: %w", shiftID, err)
+	}
+	defer rows.Close()
+
+	var payments []domain.Payment
+	for rows.Next() {
+		var p domain.Payment
+		var amountInt int64
+		var createdAt string
+		if err := rows.Scan(&p.ID, &p.ShiftID, &p.Type, &amountInt, &p.Comment, &p.EmployeeID, &createdAt); err != nil {
+			return nil, fmt.Errorf("db: scan payment: %w", err)
+		}
+		p.MoneyAmount = fromCents(amountInt)
+		p.CreatedAt, _ = parseTime(createdAt)
+		payments = append(payments, p)
+	}
+	return payments, rows.Err()
+}
+
 func scanItems(rows *sql.Rows) ([]domain.Item, error) {
 	var items []domain.Item
 	for rows.Next() {
