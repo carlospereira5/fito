@@ -74,6 +74,11 @@ func (m *Module) getPurchaseRecommendation(ctx context.Context, args map[string]
 		}
 
 		stockCurrent := float64(stockInt) / 100.0
+
+		if sold14d == 0 && stockCurrent == 0 {
+			continue
+		}
+
 		weeklyAvg := sold14d / 2.0
 		needed := weeklyAvg * float64(weeksCoverage)
 		toBuy := math.Ceil(needed) - stockCurrent
