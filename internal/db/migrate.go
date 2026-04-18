@@ -70,8 +70,19 @@ func (s *SQLite) MigrateContext(ctx context.Context) error {
 		id TEXT PRIMARY KEY,
 		opened_at TEXT NOT NULL,
 		closed_at TEXT,
-		paid_out_int INTEGER DEFAULT 0 -- Gastos/Retiros * 100
-	)STRICT;`, `
+		starting_cash_int INTEGER NOT NULL DEFAULT 0,
+		cash_payments_int INTEGER NOT NULL DEFAULT 0,
+		cash_refunds_int  INTEGER NOT NULL DEFAULT 0,
+		paid_in_int       INTEGER NOT NULL DEFAULT 0,
+		paid_out_int      INTEGER NOT NULL DEFAULT 0,
+		expected_cash_int INTEGER NOT NULL DEFAULT 0,
+		actual_cash_int   INTEGER NOT NULL DEFAULT 0,
+		gross_sales_int   INTEGER NOT NULL DEFAULT 0,
+		refunds_int       INTEGER NOT NULL DEFAULT 0,
+		discounts_int     INTEGER NOT NULL DEFAULT 0,
+		net_sales_int     INTEGER NOT NULL DEFAULT 0,
+		payments_json     TEXT NOT NULL DEFAULT '[]'
+	) STRICT;`, `
 	CREATE TABLE IF NOT EXISTS payments (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		shift_id TEXT NOT NULL REFERENCES shifts(id) ON DELETE CASCADE,

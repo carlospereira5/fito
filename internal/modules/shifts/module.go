@@ -4,6 +4,7 @@ package shifts
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -23,8 +24,6 @@ func init() {
 	}
 }
 
-// toUTCBounds convierte dos fechas YYYY-MM-DD (en zona Santiago) a strings RFC3339 UTC
-// listos para un BETWEEN en SQLite.
 func toUTCBounds(sinceDate, untilDate string) (since, until string, err error) {
 	s, err := time.ParseInLocation("2006-01-02", sinceDate, santiagoLoc)
 	if err != nil {
@@ -45,6 +44,11 @@ func parseTS(s string) time.Time {
 
 func centsToString(cents int64) string {
 	return fmt.Sprintf("%d", cents/100)
+}
+
+type paymentTypeEntry struct {
+	PaymentTypeID string `json:"payment_type_id"`
+	MoneyAmount   int64  `json:"money_amount"`
 }
 
 // Module provee consultas de turnos directamente desde el mirror SQLite.
@@ -74,7 +78,7 @@ func (m *Module) ReadTools() []agentllm.ToolDef {
 			Name: "get_shifts",
 			Description: "Lista turnos en un rango de fechas. " +
 				"since y until en formato YYYY-MM-DD (hora local Santiago). " +
-				"Retorna cada turno con su total cobrado (suma de pagos).",
+				"Retorna cada turno con sus totales financieros del shift de Loyverse.",
 			Parameters: []agentllm.ParamDef{
 				{Name: "since", Type: "string", Description: "Fecha de inicio en formato YYYY-MM-DD."},
 				{Name: "until", Type: "string", Description: "Fecha de fin en formato YYYY-MM-DD (incluye todo el día)."},
@@ -83,8 +87,8 @@ func (m *Module) ReadTools() []agentllm.ToolDef {
 		},
 		{
 			Name: "get_shift_detail",
-			Description: "Detalle completo de un turno: info del shift, pagos agrupados por tipo, " +
-				"total cobrado. Si el turno está cerrado, incluye también el conteo y total de boletas del período.",
+			Description: "Detalle completo de un turno: todos los campos financieros de Loyverse " +
+				"más validación contra boletas cuando el turno está cerrado.",
 			Parameters: []agentllm.ParamDef{
 				{Name: "shift_id", Type: "string", Description: "ID del turno."},
 			},
@@ -92,7 +96,7 @@ func (m *Module) ReadTools() []agentllm.ToolDef {
 		},
 		{
 			Name:        "list_shift_payments",
-			Description: "Lista todos los pagos individuales de un turno.",
+			Description: "Lista todos los movimientos de caja (cash movements) de un turno.",
 			Parameters: []agentllm.ParamDef{
 				{Name: "shift_id", Type: "string", Description: "ID del turno."},
 			},
@@ -128,16 +132,17 @@ func (m *Module) Read(ctx context.Context, tool string, args map[string]any) (ma
 func (m *Module) queryShifts(ctx context.Context, since, until string) (map[string]any, error) {
 	const q = `
 SELECT
-    s.id,
-    s.opened_at,
-    s.closed_at,
-    s.paid_out_int,
-    COALESCE(SUM(p.money_amount_int), 0) AS total_payments_int
-FROM shifts s
-LEFT JOIN payments p ON p.shift_id = s.id
-WHERE s.opened_at BETWEEN ? AND ?
-GROUP BY s.id
-ORDER BY s.opened_at DESC`
+    id,
+    opened_at,
+    closed_at,
+    gross_sales_int,
+    net_sales_int,
+    actual_cash_int,
+    expected_cash_int,
+    paid_out_int
+FROM shifts
+WHERE opened_at BETWEEN ? AND ?
+ORDER BY opened_at DESC`
 
 	rows, err := m.db.QueryContext(ctx, q, since, until)
 	if err != nil {
@@ -149,18 +154,22 @@ ORDER BY s.opened_at DESC`
 	for rows.Next() {
 		var id, openedAt string
 		var closedAt sql.NullString
-		var paidOutInt, totalPaymentsInt int64
+		var grossSalesInt, netSalesInt, actualCashInt, expectedCashInt, paidOutInt int64
 
-		if err := rows.Scan(&id, &openedAt, &closedAt, &paidOutInt, &totalPaymentsInt); err != nil {
+		if err := rows.Scan(&id, &openedAt, &closedAt, &grossSalesInt, &netSalesInt,
+			&actualCashInt, &expectedCashInt, &paidOutInt); err != nil {
 			return nil, fmt.Errorf("get_shifts scan: %w", err)
 		}
 
 		sh := map[string]any{
-			"id":             id,
-			"opened_at":      parseTS(openedAt).Format("2006-01-02 15:04"),
-			"closed_at":      nil,
-			"paid_out":       centsToString(paidOutInt),
-			"total_payments": centsToString(totalPaymentsInt),
+			"id":            id,
+			"opened_at":     parseTS(openedAt).Format("2006-01-02 15:04"),
+			"closed_at":     nil,
+			"gross_sales":   centsToString(grossSalesInt),
+			"net_sales":     centsToString(netSalesInt),
+			"actual_cash":   centsToString(actualCashInt),
+			"expected_cash": centsToString(expectedCashInt),
+			"paid_out":      centsToString(paidOutInt),
 		}
 		if closedAt.Valid {
 			sh["closed_at"] = parseTS(closedAt.String).Format("2006-01-02 15:04")
@@ -174,68 +183,76 @@ ORDER BY s.opened_at DESC`
 }
 
 func (m *Module) queryShiftDetail(ctx context.Context, shiftID string) (map[string]any, error) {
-	// Shift base info
-	const qShift = `SELECT id, opened_at, closed_at, paid_out_int FROM shifts WHERE id = ?`
+	const qShift = `
+SELECT
+    id, opened_at, closed_at,
+    starting_cash_int, cash_payments_int, cash_refunds_int,
+    paid_in_int, paid_out_int,
+    expected_cash_int, actual_cash_int,
+    gross_sales_int, refunds_int, discounts_int, net_sales_int,
+    payments_json
+FROM shifts WHERE id = ?`
+
 	var id, openedAt string
 	var closedAt sql.NullString
-	var paidOutInt int64
+	var startingCashInt, cashPaymentsInt, cashRefundsInt int64
+	var paidInInt, paidOutInt int64
+	var expectedCashInt, actualCashInt int64
+	var grossSalesInt, refundsInt, discountsInt, netSalesInt int64
+	var paymentsJSON string
 
-	if err := m.db.QueryRowContext(ctx, qShift, shiftID).
-		Scan(&id, &openedAt, &closedAt, &paidOutInt); err != nil {
+	if err := m.db.QueryRowContext(ctx, qShift, shiftID).Scan(
+		&id, &openedAt, &closedAt,
+		&startingCashInt, &cashPaymentsInt, &cashRefundsInt,
+		&paidInInt, &paidOutInt,
+		&expectedCashInt, &actualCashInt,
+		&grossSalesInt, &refundsInt, &discountsInt, &netSalesInt,
+		&paymentsJSON,
+	); err != nil {
 		if err == sql.ErrNoRows {
 			return nil, fmt.Errorf("get_shift_detail: turno %q no encontrado", shiftID)
 		}
 		return nil, fmt.Errorf("get_shift_detail: %w", err)
 	}
 
-	// Pagos agrupados por tipo
-	const qPayments = `
-SELECT type, SUM(money_amount_int) AS total_int
-FROM payments
-WHERE shift_id = ?
-GROUP BY type`
-
-	rows, err := m.db.QueryContext(ctx, qPayments, shiftID)
-	if err != nil {
-		return nil, fmt.Errorf("get_shift_detail payments: %w", err)
+	var rawPayments []paymentTypeEntry
+	if err := json.Unmarshal([]byte(paymentsJSON), &rawPayments); err != nil {
+		rawPayments = nil
 	}
-	defer rows.Close()
-
-	byType := map[string]string{}
-	var totalInt int64
-	for rows.Next() {
-		var pType string
-		var subtotalInt int64
-		if err := rows.Scan(&pType, &subtotalInt); err != nil {
-			return nil, fmt.Errorf("get_shift_detail payments scan: %w", err)
-		}
-		byType[pType] = centsToString(subtotalInt)
-		totalInt += subtotalInt
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("get_shift_detail payments rows: %w", err)
+	paymentsBreakdown := make([]map[string]any, 0, len(rawPayments))
+	for _, p := range rawPayments {
+		paymentsBreakdown = append(paymentsBreakdown, map[string]any{
+			"payment_type_id": p.PaymentTypeID,
+			"money_amount":    centsToString(p.MoneyAmount),
+		})
 	}
 
 	result := map[string]any{
-		"id":              id,
-		"opened_at":       parseTS(openedAt).Format("2006-01-02 15:04"),
-		"closed_at":       nil,
-		"paid_out":        centsToString(paidOutInt),
-		"payments_by_type": byType,
-		"total_payments":  centsToString(totalInt),
+		"id":                 id,
+		"opened_at":          parseTS(openedAt).Format("2006-01-02 15:04"),
+		"closed_at":          nil,
+		"starting_cash":      centsToString(startingCashInt),
+		"cash_payments":      centsToString(cashPaymentsInt),
+		"cash_refunds":       centsToString(cashRefundsInt),
+		"paid_in":            centsToString(paidInInt),
+		"paid_out":           centsToString(paidOutInt),
+		"expected_cash":      centsToString(expectedCashInt),
+		"actual_cash":        centsToString(actualCashInt),
+		"gross_sales":        centsToString(grossSalesInt),
+		"refunds":            centsToString(refundsInt),
+		"discounts":          centsToString(discountsInt),
+		"net_sales":          centsToString(netSalesInt),
+		"payments_breakdown": paymentsBreakdown,
 	}
 
 	if closedAt.Valid {
-		closedAtTime := parseTS(closedAt.String)
-		result["closed_at"] = closedAtTime.Format("2006-01-02 15:04")
+		result["closed_at"] = parseTS(closedAt.String).Format("2006-01-02 15:04")
 
-		// Conteo y total de boletas dentro del período del turno
 		const qReceipts = `
 SELECT COUNT(*), COALESCE(SUM(total_money_int), 0)
 FROM receipts
-WHERE receipt_type = 'SALE'
-    AND status = 'DONE'
-    AND COALESCE(receipt_date, created_at) BETWEEN ? AND ?`
+WHERE status = 'DONE' AND receipt_type = 'SALE'
+AND COALESCE(receipt_date, created_at) BETWEEN ? AND ?`
 
 		var receiptCount int
 		var receiptTotalInt int64
@@ -243,8 +260,12 @@ WHERE receipt_type = 'SALE'
 			Scan(&receiptCount, &receiptTotalInt); err != nil {
 			return nil, fmt.Errorf("get_shift_detail receipts: %w", err)
 		}
-		result["receipt_count"] = receiptCount
-		result["receipt_total"] = centsToString(receiptTotalInt)
+		result["validation"] = map[string]any{
+			"loyverse_gross_sales":   centsToString(grossSalesInt),
+			"calculated_gross_sales": centsToString(receiptTotalInt),
+			"match":                  grossSalesInt == receiptTotalInt,
+			"receipt_count":          receiptCount,
+		}
 	}
 
 	return result, nil

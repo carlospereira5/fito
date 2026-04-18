@@ -82,10 +82,21 @@ type Receipt struct {
 }
 
 type Shift struct {
-	ID       string
-	OpenedAt time.Time
-	ClosedAt *time.Time // nil = turno abierto
-	PaidOut  decimal.Decimal
+	ID           string
+	OpenedAt     time.Time
+	ClosedAt     *time.Time
+	StartingCash decimal.Decimal
+	CashPayments decimal.Decimal
+	CashRefunds  decimal.Decimal
+	PaidIn       decimal.Decimal
+	PaidOut      decimal.Decimal
+	ExpectedCash decimal.Decimal
+	ActualCash   decimal.Decimal
+	GrossSales   decimal.Decimal
+	Refunds      decimal.Decimal
+	Discounts    decimal.Decimal
+	NetSales     decimal.Decimal
+	PaymentsJSON string
 }
 
 type Payment struct {

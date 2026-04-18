@@ -109,7 +109,12 @@ func (r *LoyverseRepo) GetReceipts(ctx context.Context, since string, until stri
 
 func (r *LoyverseRepo) GetShifts(ctx context.Context, since string, until string) ([]domain.Shift, error) {
 	rows, err := r.store.Db.QueryContext(ctx,
-		`SELECT id, opened_at, closed_at, paid_out_int FROM shifts WHERE opened_at >= ? AND opened_at <= ? ORDER BY opened_at DESC`,
+		`SELECT id, opened_at, closed_at,
+		        starting_cash_int, cash_payments_int, cash_refunds_int,
+		        paid_in_int, paid_out_int, expected_cash_int, actual_cash_int,
+		        gross_sales_int, refunds_int, discounts_int, net_sales_int,
+		        payments_json
+		 FROM shifts WHERE opened_at >= ? AND opened_at <= ? ORDER BY opened_at DESC`,
 		since, until,
 	)
 	if err != nil {
@@ -120,18 +125,39 @@ func (r *LoyverseRepo) GetShifts(ctx context.Context, since string, until string
 	var shifts []domain.Shift
 	for rows.Next() {
 		var sh domain.Shift
-		var paidOutInt int64
 		var openedAt string
 		var closedAt sql.NullString
-		if err := rows.Scan(&sh.ID, &openedAt, &closedAt, &paidOutInt); err != nil {
+		var startingCashInt, cashPaymentsInt, cashRefundsInt int64
+		var paidInInt, paidOutInt, expectedCashInt, actualCashInt int64
+		var grossSalesInt, refundsInt, discountsInt, netSalesInt int64
+
+		if err := rows.Scan(
+			&sh.ID, &openedAt, &closedAt,
+			&startingCashInt, &cashPaymentsInt, &cashRefundsInt,
+			&paidInInt, &paidOutInt, &expectedCashInt, &actualCashInt,
+			&grossSalesInt, &refundsInt, &discountsInt, &netSalesInt,
+			&sh.PaymentsJSON,
+		); err != nil {
 			return nil, fmt.Errorf("db: scan shift: %w", err)
 		}
+
 		sh.OpenedAt, _ = parseTime(openedAt)
 		if closedAt.Valid {
 			t, _ := parseTime(closedAt.String)
 			sh.ClosedAt = &t
 		}
+		sh.StartingCash = fromCents(startingCashInt)
+		sh.CashPayments = fromCents(cashPaymentsInt)
+		sh.CashRefunds = fromCents(cashRefundsInt)
+		sh.PaidIn = fromCents(paidInInt)
 		sh.PaidOut = fromCents(paidOutInt)
+		sh.ExpectedCash = fromCents(expectedCashInt)
+		sh.ActualCash = fromCents(actualCashInt)
+		sh.GrossSales = fromCents(grossSalesInt)
+		sh.Refunds = fromCents(refundsInt)
+		sh.Discounts = fromCents(discountsInt)
+		sh.NetSales = fromCents(netSalesInt)
+
 		shifts = append(shifts, sh)
 	}
 	return shifts, rows.Err()

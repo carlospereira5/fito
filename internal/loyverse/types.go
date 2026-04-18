@@ -72,8 +72,24 @@ type Shift struct {
 	ID            string          `json:"id"`
 	OpenedAt      time.Time       `json:"opened_at"`
 	ClosedAt      time.Time       `json:"closed_at"`
+	StartingCash  decimal.Decimal `json:"starting_cash"`
+	CashPayments  decimal.Decimal `json:"cash_payments"`
+	CashRefunds   decimal.Decimal `json:"cash_refunds"`
+	PaidIn        decimal.Decimal `json:"paid_in"`
 	PaidOut       decimal.Decimal `json:"paid_out"`
+	ExpectedCash  decimal.Decimal `json:"expected_cash"`
+	ActualCash    decimal.Decimal `json:"actual_cash"`
+	GrossSales    decimal.Decimal `json:"gross_sales"`
+	Refunds       decimal.Decimal `json:"refunds"`
+	Discounts     decimal.Decimal `json:"discounts"`
+	NetSales      decimal.Decimal `json:"net_sales"`
+	Payments      []ShiftPayment  `json:"payments"`
 	CashMovements []CashMovement  `json:"cash_movements"`
+}
+
+type ShiftPayment struct {
+	PaymentTypeID string          `json:"payment_type_id"`
+	MoneyAmount   decimal.Decimal `json:"money_amount"`
 }
 
 type CashMovement struct {
