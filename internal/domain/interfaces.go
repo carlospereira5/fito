@@ -1,6 +1,10 @@
 package domain
 
-import "context"
+import (
+	"context"
+
+	"github.com/shopspring/decimal"
+)
 
 type UserRepository interface {
 	GetUserByID(ctx context.Context, id int64) (User, error)
@@ -22,7 +26,7 @@ type DebtRepository interface {
 type DebtPaymentRepository interface {
 	Create(ctx context.Context, debtID int64, amount int64, notes string, paidAt string) (int64, error)
 	GetByDebt(ctx context.Context, debtID int64) ([]DebtPayment, error)
-	GetTotalPaid(ctx context.Context, debtID int64) (int64, error)
+	GetTotalPaid(ctx context.Context, debtID int64) (decimal.Decimal, error)
 }
 
 type TaskRepository interface {

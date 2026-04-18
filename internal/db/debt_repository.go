@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"fito/internal/domain"
+	"github.com/shopspring/decimal"
 )
 
 type DebtRepo struct {
@@ -158,13 +159,13 @@ func (r *DebtPaymentRepo) GetByDebt(ctx context.Context, debtID int64) ([]domain
 	return payments, rows.Err()
 }
 
-func (r *DebtPaymentRepo) GetTotalPaid(ctx context.Context, debtID int64) (int64, error) {
+func (r *DebtPaymentRepo) GetTotalPaid(ctx context.Context, debtID int64) (decimal.Decimal, error) {
 	var total int64
 	err := r.store.Db.QueryRowContext(ctx,
 		`SELECT COALESCE(SUM(amount_int), 0) FROM debts_payments WHERE debt_id = ?`, debtID,
 	).Scan(&total)
 	if err != nil {
-		return 0, fmt.Errorf("db: get total paid for debt %d: %w", debtID, err)
+		return decimal.Zero, fmt.Errorf("db: get total paid for debt %d: %w", debtID, err)
 	}
-	return total, nil
+	return fromCents(total), nil
 }
